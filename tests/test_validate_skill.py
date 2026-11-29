@@ -66,6 +66,14 @@ def test_validate_fails_when_project_reference_is_missing(tmp_path: Path):
     assert "missing or outdated entrypoint reference" in cp.stderr
 
 
+def test_validate_fails_when_project_checker_is_missing(tmp_path: Path):
+    repo = copy_min_repo(tmp_path)
+    (repo / ".claude/skills/dorami-report-fmt/scripts/check_rewrite.py").unlink()
+    cp = run_validate(repo)
+    assert cp.returncode != 0
+    assert "missing or outdated entrypoint script" in cp.stderr
+
+
 def test_gitignore_blocks_private_files():
     text = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "private/" in text

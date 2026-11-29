@@ -7,7 +7,7 @@ import re
 import sys
 from pathlib import Path
 
-TEXT_SUFFIXES = {".md", ".txt", ".rst", ".csv", ".json", ".yml", ".yaml", ".toml", ".sh", ".py"}
+TEXT_SUFFIXES = {".md", ".txt", ".rst", ".csv", ".json", ".yml", ".yaml", ".toml", ".sh", ".py", ".swift"}
 DEFAULT_EXCLUDE_DIRS = {".git", ".omx", "__pycache__", ".pytest_cache", "node_modules", "private"}
 ALWAYS_EXCLUDE_DIRS = {".git", ".omx", "__pycache__", ".pytest_cache", "node_modules"}
 PUBLIC_FORBIDDEN_DIRS = {"local-references", "converted-examples", "redacted-examples", "raw", "tmp"}

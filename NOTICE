@@ -11,3 +11,9 @@ No source file or long-form text from im-not-ai is intentionally copied into thi
 If future maintainers copy any code, pattern tables, or substantial text from im-not-ai or another project, they must preserve the original license and attribution in this NOTICE.
 
 The purpose of this project is Korean report prose and report format refinement. Public releases do not include users' real report examples, raw HWP/HWPX files, converted Markdown files, or redacted local examples.
+
+Optional local proofreading dependencies (not vendored in this repository):
+- kiwipiepy, Apache License 2.0: https://github.com/bab2min/kiwipiepy
+- pyspellchecker, MIT License: https://github.com/barrust/pyspellchecker
+
+These packages are installed separately only when the portable local proofreading backend is requested. No user report text is sent to their maintainers by this repository's proofreading script.

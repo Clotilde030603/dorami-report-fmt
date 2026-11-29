@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE_DIR = ROOT / "skills" / "dorami-report-fmt"
 SOURCE = SOURCE_DIR / "SKILL.md"
 REFERENCES = ("style-guide.md", "ai-like-phrasing-guide.md", "report-template.md", "do-not.md")
+RUNTIME_SCRIPTS = ("check_rewrite.py", "proofread.py", "macos_spellcheck.swift")
 TARGETS = [
     ROOT / ".agents" / "skills" / "dorami-report-fmt",
     ROOT / ".claude" / "skills" / "dorami-report-fmt",
@@ -25,6 +26,10 @@ def main() -> int:
         (target / "references").mkdir(exist_ok=True)
         for name in REFERENCES:
             shutil.copy2(SOURCE_DIR / "references" / name, target / "references" / name)
+        (target / "scripts").mkdir(exist_ok=True)
+        for name in RUNTIME_SCRIPTS:
+            shutil.copy2(SOURCE_DIR / "scripts" / name, target / "scripts" / name)
+        shutil.copy2(SOURCE_DIR / "requirements-proofread.txt", target / "requirements-proofread.txt")
         print(f"synced: {target.relative_to(ROOT)}")
     return 0
 

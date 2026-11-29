@@ -35,10 +35,13 @@ REQUIRED_FILES = [
     "tools/import_im_not_ai_patterns.py",
     "tools/extract_style_from_private_refs.py",
     "tools/check_rewrite.py",
+    "skills/dorami-report-fmt/scripts/check_rewrite.py",
+    "skills/dorami-report-fmt/scripts/proofread.py",
+    "skills/dorami-report-fmt/scripts/macos_spellcheck.swift",
+    "skills/dorami-report-fmt/requirements-proofread.txt",
 ]
 
 README_REQUIRED = [
-    "설치하기",
     "설치하기",
     "그 밖의 AI 도구",
     "보고서 다듬기",
@@ -75,6 +78,7 @@ def validate(root: Path) -> list[str]:
             errors.append("SKILL.md frontmatter description is missing")
         source_references = root / "skills/dorami-report-fmt/references"
         required_references = ("style-guide.md", "ai-like-phrasing-guide.md", "report-template.md", "do-not.md")
+        required_scripts = ("check_rewrite.py", "proofread.py", "macos_spellcheck.swift")
         for base in [".agents/skills/dorami-report-fmt", ".claude/skills/dorami-report-fmt"]:
             p = root / base / "SKILL.md"
             if p.is_file() and p.read_text(encoding="utf-8") != text:
@@ -84,6 +88,15 @@ def validate(root: Path) -> list[str]:
                 target = root / base / "references" / reference.name
                 if not target.is_file() or target.read_bytes() != reference.read_bytes():
                     errors.append(f"missing or outdated entrypoint reference: {target.relative_to(root)}")
+            for name in required_scripts:
+                source_script = root / "skills/dorami-report-fmt/scripts" / name
+                target_script = root / base / "scripts" / name
+                if not target_script.is_file() or target_script.read_bytes() != source_script.read_bytes():
+                    errors.append(f"missing or outdated entrypoint script: {target_script.relative_to(root)}")
+            source_requirements = root / "skills/dorami-report-fmt/requirements-proofread.txt"
+            target_requirements = root / base / "requirements-proofread.txt"
+            if not target_requirements.is_file() or target_requirements.read_bytes() != source_requirements.read_bytes():
+                errors.append(f"missing or outdated entrypoint requirements: {target_requirements.relative_to(root)}")
 
     readme = root / "README.md"
     if readme.is_file():
