@@ -283,8 +283,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        text = sys.stdin.read()
-        text.encode("utf-8")
+        raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode("utf-8")
+        text = raw.decode("utf-8")
     except UnicodeError:
         print(json.dumps({"error": "stdin must be valid UTF-8"}), file=sys.stderr)
         return 2
