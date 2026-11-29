@@ -274,9 +274,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         result = run_spellchecker(text, args.language, backend=args.backend)
     except RuntimeError as exc:
-        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        print(json.dumps({"error": str(exc)}, ensure_ascii=True), file=sys.stderr)
         return 2
-    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    print(json.dumps(result, ensure_ascii=True, sort_keys=True))
     return 0
 
 
