@@ -15,6 +15,7 @@ from typing import Any, Callable, Sequence
 SWIFT_SCRIPT = Path(__file__).with_name("macos_spellcheck.swift")
 SUPPORTED_LANGUAGES = ("ko", "en")
 SUPPORTED_BACKENDS = ("auto", "native", "portable")
+PORTABLE_KO_MAX_CHARS = 20_000
 FINDING_KEYS = {"original", "location", "length", "suggestions"}
 ENGINES = {
     "macos-nsspellchecker",
@@ -23,6 +24,10 @@ ENGINES = {
 }
 ENGLISH_WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)?")
 HANGUL_TOKEN = re.compile(r"[가-힣]+")
+
+
+class BackendUnavailable(RuntimeError):
+    """The requested local engine or dictionary is not installed."""
 
 
 def _utf16_length(text: str) -> int:
@@ -107,7 +112,7 @@ def _run_native(
     runner: Callable[..., subprocess.CompletedProcess[str]],
 ) -> dict[str, object]:
     if system != "Darwin":
-        raise RuntimeError("native NSSpellChecker backend is only available on macOS")
+        raise BackendUnavailable("native NSSpellChecker backend is only available on macOS")
     try:
         completed = runner(
             ["swift", str(SWIFT_SCRIPT), "--language", language],
@@ -121,13 +126,15 @@ def _run_native(
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("local NSSpellChecker timed out") from exc
     except OSError as exc:
-        raise RuntimeError(f"unable to start the local NSSpellChecker bridge: {exc}") from exc
+        raise BackendUnavailable(f"unable to start the local NSSpellChecker bridge: {exc}") from exc
     if completed.returncode != 0:
         detail = completed.stderr.strip() or "NSSpellChecker bridge failed"
         try:
             detail = json.loads(detail)["error"]
         except (json.JSONDecodeError, KeyError, TypeError):
             pass
+        if "dictionary" in str(detail).lower() and "unavailable" in str(detail).lower():
+            raise BackendUnavailable(str(detail))
         raise RuntimeError(str(detail))
     try:
         result = json.loads(completed.stdout)
@@ -179,6 +186,11 @@ def _run_portable_english(
 def _run_portable_korean(
     text: str, importer: Callable[[str], Any]
 ) -> dict[str, object]:
+    if len(text) > PORTABLE_KO_MAX_CHARS:
+        raise RuntimeError(
+            f"portable Korean backend accepts at most {PORTABLE_KO_MAX_CHARS} characters; "
+            "split the report into sections"
+        )
     module = _import_optional(importer, "kiwipiepy", "kiwipiepy")
     try:
         kiwi = module.Kiwi()
@@ -248,7 +260,7 @@ def run_spellchecker(
     if current_system == "Darwin":
         try:
             return _run_native(text, language, current_system, runner)
-        except RuntimeError as native_error:
+        except BackendUnavailable as native_error:
             try:
                 return _run_portable(text, language, importer)
             except RuntimeError as portable_error:
@@ -270,7 +282,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    text = sys.stdin.read()
+    try:
+        text = sys.stdin.read()
+        text.encode("utf-8")
+    except UnicodeError:
+        print(json.dumps({"error": "stdin must be valid UTF-8"}), file=sys.stderr)
+        return 2
     try:
         result = run_spellchecker(text, args.language, backend=args.backend)
     except RuntimeError as exc:

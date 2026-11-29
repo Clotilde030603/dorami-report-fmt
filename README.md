@@ -52,6 +52,7 @@ python -m pip install -r skills/dorami-report-fmt/requirements-proofread.txt
 ```
 
 한국어는 띄어쓰기·일부 오타, 영어는 철자 제안을 지원합니다. 문법 전체와 전문용어는 최종 제출 전에 직접 확인하세요.
+선택형 한국어 엔진은 실행 시 약 600MiB 이상의 메모리를 사용할 수 있어, 2만 자를 넘는 문서는 섹션별로 나눠 점검합니다.
 
 ## 4. 바뀐 내용 확인하기
 

@@ -11,21 +11,34 @@ import difflib
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
+NUMBER_PATTERN = r"(?<![A-Za-z0-9])\d+(?:[.,]\d+)*(?:\s?[%％])?"
+UNIT_PATTERN = (
+    r"(?:킬로미터|센티미터|밀리미터|개월|시간|km|cm|mm|kg|KB|MB|GB|TB|"
+    r"건|명|석|개|회|원|일|주|년|분|미터|그램|리터|℃|℉|°C|°F|[%％])"
+)
+
 PATTERNS = {
-    "numbers": re.compile(r"(?<![A-Za-z0-9])\d+(?:[.,]\d+)*(?:\s?[%％])?"),
+    "numbers": re.compile(NUMBER_PATTERN),
+    "quantities": re.compile(rf"(?<![A-Za-z0-9])\d+(?:[.,]\d+)*\s*{UNIT_PATTERN}", re.I),
     "quotes": re.compile(
-        r"“[^”\n]+”|‘[^’\n]+’|\"[^\"\n]+\"|「[^」\n]+」|『[^』\n]+』"
+        r"“[^”\n]*”|‘[^’\n]*’|\"[^\"\n]*\"|(?<!\w)'[^'\n]*'(?!\w)|"
+        r"「[^」\n]*」|『[^』\n]*』|«[^»\n]*»|‹[^›\n]*›"
     ),
-    "urls": re.compile(r"https?://[^\s)<>{}\[\]]*[^\s.,;:!?()<>{}\[\]]"),
+    "urls": re.compile(r"https?://\S+", re.I),
     "negations": re.compile(
-        r"\b(?:no|not|never|without|neither|nor)\b"
+        r"\b(?:no|not|never|without|neither|nor|cannot|can't|won't|didn't|isn't|aren't)\b"
         r"|(?<![가-힣A-Za-z0-9_])(?:안|못)(?=\s|[.,!?;:)\]}\"'”’]|$)"
-        r"|(?<![가-힣])(?:않(?:았다|았고|았으며|는다|다|는|은|고|으며|으면|음)"
-        r"|없(?:었다|었고|었으며|다|는|고|으며|으면|음)"
-        r"|아니(?:었다|었고|다|며|고|라|라고|어서))(?![가-힣])"
+        r"|(?<![가-힣])못(?:했|합|하|됩|된|될|됨|해)[가-힣]*"
+        r"|(?<![가-힣])(?:불가능|불필요|불가|금지)(?=[가-힣\s.,!?;:)]|$)"
+        r"|(?<![가-힣])(?:않(?:았|는|습|다|고|으며|으면|음|은|을|아|지)[가-힣]*"
+        r"|없(?:었|습|다|는|고|으며|으면|음|이|을)[가-힣]*"
+        r"|아니(?:었|다|며|고|라|라고|어서|면)[가-힣]*)(?![가-힣])",
+        re.I,
     ),
     "modality_risk": re.compile(
         r"\b(?:can|cannot|could|may|might|must|shall|should|will|would|likely|unlikely|"
@@ -35,20 +48,99 @@ PATTERNS = {
         r"|(?:가능|위험|필요)하(?:다|며|고|면|다고|다는)"
         r"|(?:우려|추정|예상)(?:된다|되었다|되며|되고|되면|하다|하며|하고|하면)"
         r"|(?:가능성|불가능성|위험|우려|추정|예상|불확실성|필요성)"
-        r"(?=[이가은는을를의도에과와,.;:!?\s]|$)"
+        r"(?=[이가은는을를의도에과와,.;:!?\s]|$)",
+        re.I,
     ),
 }
+
+ASSIGNMENT_PATTERN = re.compile(
+    rf"(?<![A-Za-z0-9_])(?P<label>[A-Za-z][A-Za-z0-9_-]*)\s*(?::|=|\s)\s*"
+    rf"(?P<number>{NUMBER_PATTERN})"
+)
+
+MODALITY_MARKERS = re.compile(
+    r"(?P<english>\b(?:can|cannot|could|may|might|must|shall|should|will|would|likely|"
+    r"unlikely|possible|possibly|potential|risk|risky|uncertain)\b)"
+    r"|(?P<ability>수\s+있[가-힣]*)"
+    r"|(?P<obligation>해야\s+한[가-힣]*)"
+    r"|(?P<possibility>(?:불)?가능(?:성|하|할|한|해|합|했|될|됩|됨)[가-힣]*(?:\s+것으로\s+판단[가-힣]*)?)"
+    r"|(?P<necessity>필요(?:성|하|할|한|해|합|했|가\s+있)[가-힣\s]*)"
+    r"|(?P<danger>위험(?:성)?(?=[이가은는을를의도에과와,.;:!?\s]|$)|"
+    r"위험(?:하|할|한|해|합|했)[가-힣]*)"
+    r"|(?P<concern>우려(?:된다|되었다|되며|되고|되면|하다|하며|하고|하면|가)?[가-힣]*)"
+    r"|(?P<estimate>추정(?:된다|되었다|되며|되고|되면|하다|하며|하고|하면)?[가-힣]*)"
+    r"|(?P<forecast>예상(?:된다|되었다|되며|되고|되면|하다|하며|하고|하면)[가-힣]*)"
+    r"|(?P<uncertainty>불확실성)",
+    re.I,
+)
 
 SCOPE_NOTICE = (
     "Deterministic surface-feature comparison only; semantic equivalence was not assessed."
 )
 
 
+def _normalize_number(value: str) -> str:
+    value = unicodedata.normalize("NFKC", value)
+    return re.sub(r"\s+(?=%)", "", value)
+
+
+def _extract_numbers(text: str) -> Iterable[str]:
+    values = [_normalize_number(match.group()) for match in PATTERNS["numbers"].finditer(text)]
+    values.extend(
+        f"assignment:{match.group('label')}={_normalize_number(match.group('number'))}"
+        for match in ASSIGNMENT_PATTERN.finditer(text)
+    )
+    return values
+
+
+def _extract_quantities(text: str) -> Iterable[str]:
+    for match in PATTERNS["quantities"].finditer(unicodedata.normalize("NFKC", text)):
+        yield re.sub(r"\s+", "", match.group()).replace("％", "%")
+
+
+def _extract_quotes(text: str) -> Iterable[str]:
+    for match in PATTERNS["quotes"].finditer(text):
+        yield match.group()[1:-1]
+
+
+def _extract_urls(text: str) -> Iterable[str]:
+    for match in PATTERNS["urls"].finditer(text):
+        value = match.group().rstrip(".,;:!?\"'”’»›")
+        for opening, closing in (("(", ")"), ("[", "]"), ("{", "}")):
+            while value.endswith(closing) and value.count(closing) > value.count(opening):
+                value = value[:-1]
+        scheme, separator, remainder = value.partition("://")
+        yield f"{scheme.lower()}{separator}{remainder}"
+
+
+def _extract_modality(text: str) -> Iterable[str]:
+    for match in MODALITY_MARKERS.finditer(text):
+        marker = match.lastgroup
+        if marker == "english":
+            yield match.group().lower()
+        else:
+            yield marker or match.group()
+
+
+EXTRACTORS: dict[str, Callable[[str], Iterable[str]]] = {
+    "numbers": _extract_numbers,
+    "quantities": _extract_quantities,
+    "quotes": _extract_quotes,
+    "urls": _extract_urls,
+    "negations": lambda text: PATTERNS["negations"].findall(text),
+    "modality_risk": _extract_modality,
+}
+
+
 def _counters(original: str, rewritten: str) -> dict[str, tuple[Counter[str], Counter[str]]]:
-    return {
-        category: (Counter(pattern.findall(original)), Counter(pattern.findall(rewritten)))
-        for category, pattern in PATTERNS.items()
+    counters = {
+        category: (Counter(extract(original)), Counter(extract(rewritten)))
+        for category, extract in EXTRACTORS.items()
     }
+    # A changed number already has a dedicated warning; avoid a duplicate quantity warning.
+    if counters["numbers"][0] != counters["numbers"][1]:
+        counters.pop("quantities")
+    return counters
 
 
 def compare(original: str, rewritten: str) -> dict[str, tuple[int, int]]:

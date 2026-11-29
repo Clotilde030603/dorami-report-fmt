@@ -68,6 +68,24 @@ def fake_importer(module_name: str):
 
 
 class ProofreadTests(unittest.TestCase):
+    def test_portable_korean_rejects_oversized_input_before_loading_model(self):
+        def importer(name):
+            self.fail("large input must be rejected before importing Kiwi")
+        with self.assertRaisesRegex(RuntimeError, "split the report into sections"):
+            proofread.run_spellchecker(
+                "가" * 20_001, "ko", backend="portable", system="Linux", importer=importer
+            )
+
+    def test_cli_rejects_invalid_utf8_without_traceback(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--language", "ko"],
+            input=b"\xff",
+            capture_output=True,
+        )
+        self.assertEqual(2, result.returncode)
+        self.assertNotIn(b"Traceback", result.stderr)
+        self.assertIn(b"valid UTF-8", result.stderr)
+
     def test_native_subprocess_receives_text_and_language(self):
         expected = {
             "version": 1,
@@ -121,6 +139,16 @@ class ProofreadTests(unittest.TestCase):
         )
         self.assertEqual("portable-pyspellchecker", result["engine"])
         self.assertEqual("mispeling", result["suggestions"][0]["original"])
+
+    def test_auto_does_not_hide_corrupt_native_output(self):
+        def runner(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, stdout="not-json", stderr="")
+        def importer(name):
+            self.fail("portable backend must not mask native corruption")
+        with self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+            proofread.run_spellchecker(
+                "text", "en", system="Darwin", runner=runner, importer=importer
+            )
 
     def test_linux_auto_selects_portable_english_with_utf16_ranges(self):
         result = proofread.run_spellchecker(

@@ -56,20 +56,40 @@ is_owned_installation() {
 
 is_unmodified() {
   local dest="$1"
+  local result
   CHECK_MANIFEST="$(mktemp "${TMPDIR:-/tmp}/dorami-report-fmt-manifest.XXXXXX")"
   write_manifest "$dest" "$CHECK_MANIFEST"
-  cmp -s "$dest/$MANIFEST_NAME" "$CHECK_MANIFEST"
+  if cmp -s "$dest/$MANIFEST_NAME" "$CHECK_MANIFEST"; then
+    result=0
+  else
+    result=1
+  fi
+  rm -f "$CHECK_MANIFEST"
+  CHECK_MANIFEST=""
+  return "$result"
 }
 
-copy_if_exists() {
+has_symlink_component() {
+  local path="$1"
+  while [ "$path" != "$HOME" ] && [ "$path" != "/" ] && [ "$path" != "." ]; do
+    [ -L "$path" ] && return 0
+    path="$(dirname "$path")"
+  done
+  return 1
+}
+
+preflight_update() {
   local dest="$1"
-  local parent
 
   if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-    echo "not installed: $dest"
     return 0
   fi
   if [ "$FORCE" -ne 1 ]; then
+    if has_symlink_component "$dest"; then
+      echo "Refusing to update symlinked installation path: $dest" >&2
+      echo "Use --force only if replacing it is intentional." >&2
+      return 1
+    fi
     if ! is_owned_installation "$dest"; then
       echo "Refusing to update unrecognized or symlinked installation: $dest" >&2
       echo "Use --force only if replacing it is intentional." >&2
@@ -80,8 +100,16 @@ copy_if_exists() {
       echo "Use --force to discard local changes." >&2
       return 1
     fi
-    rm -f "$CHECK_MANIFEST"
-    CHECK_MANIFEST=""
+  fi
+}
+
+copy_if_exists() {
+  local dest="$1"
+  local parent
+
+  if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    echo "not installed: $dest"
+    return 0
   fi
 
   parent="$(dirname "$dest")"
@@ -109,6 +137,8 @@ while [ $# -gt 0 ]; do
 done
 [ -d "$SRC" ] || { echo "Skill payload not found: $SRC" >&2; exit 1; }
 
+preflight_update "$HOME/.agents/skills/dorami-report-fmt"
+preflight_update "$HOME/.claude/skills/dorami-report-fmt"
 copy_if_exists "$HOME/.agents/skills/dorami-report-fmt"
 copy_if_exists "$HOME/.claude/skills/dorami-report-fmt"
 echo "update complete. private/ was not copied."

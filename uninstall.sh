@@ -44,9 +44,17 @@ write_manifest() {
 
 is_unmodified() {
   local dest="$1"
+  local result
   CHECK_MANIFEST="$(mktemp "${TMPDIR:-/tmp}/dorami-report-fmt-manifest.XXXXXX")"
   write_manifest "$dest" "$CHECK_MANIFEST"
-  cmp -s "$dest/$MANIFEST_NAME" "$CHECK_MANIFEST"
+  if cmp -s "$dest/$MANIFEST_NAME" "$CHECK_MANIFEST"; then
+    result=0
+  else
+    result=1
+  fi
+  rm -f "$CHECK_MANIFEST"
+  CHECK_MANIFEST=""
+  return "$result"
 }
 
 has_symlink_component() {
@@ -58,12 +66,11 @@ has_symlink_component() {
   return 1
 }
 
-remove_skill() {
+preflight_remove() {
   local dest="$1"
   local marker="$dest/$MARKER_NAME"
 
   if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-    echo "not installed: $dest"
     return 0
   fi
   if has_symlink_component "$dest"; then
@@ -80,19 +87,34 @@ remove_skill() {
     echo "Refusing to remove locally modified installation: $dest" >&2
     return 1
   fi
+}
+
+remove_skill() {
+  local dest="$1"
+
+  if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    echo "not installed: $dest"
+    return 0
+  fi
 
   rm -rf "$dest"
-  rm -f "$CHECK_MANIFEST"
-  CHECK_MANIFEST=""
   echo "removed: $dest"
 }
 
 [ $# -eq 1 ] || { usage >&2; exit 2; }
 TARGET="$1"
 case "$TARGET" in
-  --codex) remove_skill "$HOME/.agents/skills/dorami-report-fmt" ;;
-  --claude) remove_skill "$HOME/.claude/skills/dorami-report-fmt" ;;
+  --codex)
+    preflight_remove "$HOME/.agents/skills/dorami-report-fmt"
+    remove_skill "$HOME/.agents/skills/dorami-report-fmt"
+    ;;
+  --claude)
+    preflight_remove "$HOME/.claude/skills/dorami-report-fmt"
+    remove_skill "$HOME/.claude/skills/dorami-report-fmt"
+    ;;
   --all)
+    preflight_remove "$HOME/.agents/skills/dorami-report-fmt"
+    preflight_remove "$HOME/.claude/skills/dorami-report-fmt"
     remove_skill "$HOME/.agents/skills/dorami-report-fmt"
     remove_skill "$HOME/.claude/skills/dorami-report-fmt"
     ;;

@@ -17,6 +17,7 @@ def test_privacy_check_fails_on_email(tmp_path: Path):
     cp = run_privacy(tmp_path)
     assert cp.returncode != 0
     assert "email" in cp.stderr
+    assert "user" + "@" + "example.com" not in cp.stderr
 
 
 def test_privacy_check_passes_safe_file(tmp_path: Path):
@@ -48,3 +49,25 @@ def test_privacy_check_excludes_private_by_default(tmp_path: Path):
     assert cp.returncode == 0, cp.stderr
     cp2 = run_privacy(tmp_path, "--include-private")
     assert cp2.returncode != 0
+
+
+def test_tracked_private_file_is_rejected_without_echoing_content(tmp_path: Path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    p = tmp_path / "private"
+    p.mkdir()
+    (p / "secret.md").write_text("user" + "@" + "example.com", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-f", "private/secret.md"], check=True)
+    cp = run_privacy(tmp_path, "--tracked")
+    assert cp.returncode != 0
+    assert "FORBIDDEN_TRACKED_DIRECTORY" in cp.stderr
+    assert "secret.md" not in cp.stderr
+    assert "user" + "@" + "example.com" not in cp.stderr
+
+
+def test_public_example_under_prompts_is_detected(tmp_path: Path):
+    p = tmp_path / "prompts"
+    p.mkdir()
+    (p / "actual-report-example.md").write_text("가상의 보고서", encoding="utf-8")
+    cp = run_privacy(tmp_path)
+    assert cp.returncode != 0
+    assert "POSSIBLE_REPORT_EXAMPLE" in cp.stderr

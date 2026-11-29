@@ -58,6 +58,24 @@ class InstallScriptTests(unittest.TestCase):
         result = self.run_script("install.sh", "--codex")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def install_all(self):
+        result = self.run_script("install.sh", "--all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @staticmethod
+    def snapshot_tree(path):
+        return {
+            entry.relative_to(path): (
+                "symlink",
+                os.readlink(entry),
+            )
+            if entry.is_symlink()
+            else ("dir", None)
+            if entry.is_dir()
+            else ("file", entry.read_bytes())
+            for entry in sorted(path.rglob("*"))
+        }
+
     def test_install_creates_owned_copy_and_excludes_private(self):
         self.install()
         self.assertEqual((self.codex_dest / "SKILL.md").read_text(), "version one\n")
@@ -93,6 +111,18 @@ class InstallScriptTests(unittest.TestCase):
         self.assertFalse(self.codex_dest.exists())
         self.assertEqual(sentinel.read_text(), "keep me\n")
 
+    def test_install_all_refuses_symlinked_second_path_before_installing_first(self):
+        external_claude = self.root / "external-claude"
+        external_claude.mkdir()
+        (self.home / ".claude").symlink_to(external_claude, target_is_directory=True)
+
+        result = self.run_script("install.sh", "--all")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("symlinked", result.stderr)
+        self.assertFalse(self.codex_dest.exists())
+        self.assertFalse((external_claude / "skills").exists())
+
     def test_update_updates_clean_owned_installation(self):
         self.install()
         (self.payload / "SKILL.md").write_text("version two\n", encoding="utf-8")
@@ -125,6 +155,41 @@ class InstallScriptTests(unittest.TestCase):
         result = self.run_script("update.sh", "--force")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.codex_dest / "SKILL.md").read_text(), "version two\n")
+
+    def test_update_preflights_all_installations_before_changing_any(self):
+        self.install_all()
+        (self.claude_dest / "SKILL.md").write_text("user edit\n", encoding="utf-8")
+        codex_before = self.snapshot_tree(self.codex_dest)
+        claude_before = self.snapshot_tree(self.claude_dest)
+        (self.payload / "SKILL.md").write_text("version two\n", encoding="utf-8")
+
+        result = self.run_script("update.sh")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("locally modified", result.stderr)
+        self.assertEqual(self.snapshot_tree(self.codex_dest), codex_before)
+        self.assertEqual(self.snapshot_tree(self.claude_dest), claude_before)
+
+    def test_update_preflights_symlinked_second_path_before_changing_first(self):
+        self.install_all()
+        external_claude = self.root / "external-claude"
+        (self.home / ".claude").rename(external_claude)
+        (self.home / ".claude").symlink_to(external_claude, target_is_directory=True)
+        codex_before = self.snapshot_tree(self.codex_dest)
+        claude_before = self.snapshot_tree(
+            external_claude / "skills" / "dorami-report-fmt"
+        )
+        (self.payload / "SKILL.md").write_text("version two\n", encoding="utf-8")
+
+        result = self.run_script("update.sh")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("symlinked", result.stderr)
+        self.assertEqual(self.snapshot_tree(self.codex_dest), codex_before)
+        self.assertEqual(
+            self.snapshot_tree(external_claude / "skills" / "dorami-report-fmt"),
+            claude_before,
+        )
 
     def test_uninstall_refuses_unowned_replacement(self):
         self.codex_dest.mkdir(parents=True)
@@ -181,6 +246,19 @@ class InstallScriptTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("locally modified", result.stderr)
                 self.assertEqual(changed_path.read_text(), "user content\n")
+
+    def test_uninstall_all_preflights_before_removing_any_installation(self):
+        self.install_all()
+        (self.claude_dest / "SKILL.md").write_text("user edit\n", encoding="utf-8")
+        codex_before = self.snapshot_tree(self.codex_dest)
+        claude_before = self.snapshot_tree(self.claude_dest)
+
+        result = self.run_script("uninstall.sh", "--all")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("locally modified", result.stderr)
+        self.assertEqual(self.snapshot_tree(self.codex_dest), codex_before)
+        self.assertEqual(self.snapshot_tree(self.claude_dest), claude_before)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,59 @@ spec.loader.exec_module(module)
 
 
 class RewriteSafetyTests(unittest.TestCase):
+    def test_korean_polarity_reversal_is_flagged(self):
+        self.assertIn("negations", module.compare("예약이 가능하다.", "예약이 불가능하다."))
+        self.assertIn("negations", module.compare("적용이 필요하다.", "적용이 불필요하다."))
+
+    def test_quantity_unit_change_is_flagged(self):
+        self.assertIn("quantities", module.compare("좌석 20석", "이용자 20명"))
+
+    def test_formal_and_attached_korean_negations_are_flagged(self):
+        for rewritten in ("처리하지 않았습니다.", "처리 내역이 없습니다.", "처리 못했습니다."):
+            with self.subTest(rewritten=rewritten):
+                self.assertIn("negations", module.compare("처리했습니다.", rewritten))
+
+    def test_formal_korean_and_uppercase_english_modality_are_flagged(self):
+        for rewritten in (
+            "처리가 가능할 것으로 판단됩니다.",
+            "처리할 필요가 있습니다.",
+            "Synthetic output MAY change.",
+        ):
+            with self.subTest(rewritten=rewritten):
+                self.assertIn("modality_risk", module.compare("처리 결과를 기록했습니다.", rewritten))
+
+    def test_data_and_measurement_unit_changes_are_flagged(self):
+        for original, rewritten in (
+            ("용량은 10 MB이다.", "용량은 10 GB이다."),
+            ("온도는 20℃이다.", "온도는 20℉이다."),
+            ("거리는 5킬로미터이다.", "거리는 5미터이다."),
+        ):
+            with self.subTest(original=original, rewritten=rewritten):
+                self.assertIn("quantities", module.compare(original, rewritten))
+
+    def test_ascii_single_guillemet_and_empty_quotes_are_flagged(self):
+        for original, rewritten in (
+            ("'alpha'", "'beta'"),
+            ("«alpha»", "«beta»"),
+            ('""', '"filled"'),
+        ):
+            with self.subTest(original=original, rewritten=rewritten):
+                self.assertIn("quotes", module.compare(original, rewritten))
+
+    def test_uppercase_scheme_and_parenthesized_url_changes_are_flagged(self):
+        self.assertIn(
+            "urls",
+            module.compare("HTTPS://example.org/a_(one)", "HTTPS://example.org/a_(two)"),
+        )
+
+    def test_number_reassignment_between_tokens_is_flagged(self):
+        self.assertIn("numbers", module.compare("A 1 / B 2", "A 2 / B 1"))
+
+    def test_harmless_surface_equivalents_are_normalized(self):
+        self.assertEqual({}, module.compare("항목 １２개", "항목 12개"))
+        self.assertEqual({}, module.compare("비율 10 %", "비율 10%"))
+        self.assertEqual({}, module.compare("“동일”", "'동일'"))
+
     def test_stdin_json_cli_keeps_input_off_disk(self):
         completed = subprocess.run(
             [sys.executable, str(TOOL), "--stdin-json", "--json"],

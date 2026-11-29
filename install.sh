@@ -73,6 +73,18 @@ copy_skill() {
 
 preflight_destination() {
   local dest="$1"
+  local path="$dest"
+
+  if [ "$FORCE" -ne 1 ]; then
+    while [ "$path" != "$HOME" ] && [ "$path" != "/" ] && [ "$path" != "." ]; do
+      if [ -L "$path" ]; then
+        echo "Refusing symlinked installation path: $dest" >&2
+        echo "Re-run with --force to replace it explicitly." >&2
+        return 1
+      fi
+      path="$(dirname "$path")"
+    done
+  fi
   if { [ -e "$dest" ] || [ -L "$dest" ]; } && [ "$FORCE" -ne 1 ]; then
     echo "Refusing to replace existing installation: $dest" >&2
     echo "Re-run with --force to replace it explicitly." >&2

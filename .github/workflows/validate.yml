@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python3 skills/dorami-report-fmt/scripts/privacy_check.py .
+      - run: python3 skills/dorami-report-fmt/scripts/privacy_check.py . --tracked
       - run: python3 skills/dorami-report-fmt/scripts/validate_skill.py
       - run: python3 -m unittest discover -s tests -p test_rewrite_safety.py
       - run: python3 -m pip install pytest
