@@ -37,8 +37,9 @@ def iter_files(root: Path, include_private: bool):
     exclude = set(ALWAYS_EXCLUDE_DIRS)
     if not include_private:
         exclude.add("private")
-    for p in root.rglob("*"):
-        if any(part in exclude for part in p.parts):
+    candidates = [root] if root.is_file() else root.rglob("*")
+    for p in candidates:
+        if any(part in exclude for part in p.relative_to(root).parts):
             continue
         if p.is_file():
             yield p
@@ -48,7 +49,7 @@ def scan(root: Path, include_private: bool = False) -> list[str]:
     findings: list[str] = []
     root = root.resolve()
     for path in iter_files(root, include_private):
-        rel = path.relative_to(root)
+        rel = path.relative_to(root) if root.is_dir() else Path(path.name)
         rel_s = rel.as_posix()
         parts = set(rel.parts)
         in_private = "private" in parts
@@ -61,6 +62,8 @@ def scan(root: Path, include_private: bool = False) -> list[str]:
             allow = {
                 "README.md", "AGENTS.md", "NOTICE",
                 "skills/dorami-report-fmt/references/report-template.md",
+                ".agents/skills/dorami-report-fmt/references/report-template.md",
+                ".claude/skills/dorami-report-fmt/references/report-template.md",
             }
             if rel_s not in allow and SUSPICIOUS_REPORT_NAME.search(path.name) and not rel_s.startswith(("skills/", "prompts/", "portable/")):
                 findings.append(f"POSSIBLE_REPORT_EXAMPLE: {rel_s}")

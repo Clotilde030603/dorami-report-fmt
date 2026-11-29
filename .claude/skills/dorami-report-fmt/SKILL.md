@@ -1,11 +1,24 @@
 ---
 name: dorami-report-fmt
-description: Rewrite Korean report drafts into a natural, objective, structured Korean report style. Use when the user asks to revise AI-like Korean report prose, fit a draft to a report style, reduce boilerplate phrasing, or format content as a polished Korean report.
+description: Revise Korean report drafts, notes, or awkward AI-like prose into clear, objective Dorami report style. Use for proofreading, sentence polishing, paragraph flow, or report structure when requested.
 ---
 
 # 도라미 보고서체
 
-`dorami-report-fmt`는 사용자의 한국어 보고서 초안, 메모, 문장, AI식 문장을 객관적이고 자연스러운 보고서 문체로 다듬는 스킬이다. FMT는 **Fit My Tone**을 뜻하며, 사용자가 제공한 사실관계와 의미를 유지한 채 보고서에 맞는 문체와 구조로 정리한다.
+`dorami-report-fmt`는 한국어 초안과 메모를 자연스럽고 객관적인 보고서체로 다듬는 스킬이다. FMT는 **Fit My Tone**을 뜻한다. 기본 출력은 한국어다.
+
+## 수정 범위
+
+사용자가 지정한 범위를 우선한다. 지정이 없으면 **문장 다듬기**가 기본이며, 목차나 문단 순서는 바꾸지 않는다.
+
+| 모드 | 허용되는 수정 | 유지할 것 |
+| --- | --- | --- |
+| 맞춤법만 | 한국어 맞춤법·띄어쓰기, 요청 시 영어 철자·기초 문법의 명백한 오류 | 어조, 단어 선택, 문장·문단·제목 구조 |
+| 문장 다듬기 | 어색한 표현, 번역투, 상투 표현, 반복 종결어미 | 주장, 문단 순서, 제목 구조 |
+| 문단 흐름 | 문장 다듬기와 문단 내 연결·배치 | 목차와 핵심 주장 |
+| 보고서 구조 | 제목·소제목·문단 순서, 요청한 보고서 형식 | 원문의 사실과 범위 |
+
+메모만 받은 경우에는 지정된 목차로 정리할 수 있지만 없는 사실을 채우지 않는다. “문체는 유지” 요청은 사용자의 어조를 우선하고 필요한 부분만 고친다.
 
 ## 사용 시점
 
@@ -31,33 +44,26 @@ description: Rewrite Korean report drafts into a natural, objective, structured 
 - 반복적인 문장 구조와 종결어미를 줄인다.
 - 필요할 경우 “~로 볼 수 있다”, “~로 판단된다”, “~할 필요가 있다”, “~한 점에서 의미가 있다” 같은 신중한 보고서 표현을 사용한다.
 - 예시 문서나 참고 문장을 그대로 복사하지 않는다.
+- 원문의 수치·단위·날짜·고유명사·인용문·출처를 보존한다. 인용문·전문용어·코드·URL은 확인 없이 바꾸지 않는다.
+- 맞춤법 검사는 보조 판단이다. 확신할 수 없는 한국어·영어 표현은 단정해 고치지 않는다.
 - 이 스킬의 목적을 문서 판별 시스템 회피로 설명하지 않는다.
 - `im-not-ai`를 별도 후처리로 실행하라고 안내하지 않는다.
 
-## 작업 유형 구분
-
-1. 사용자가 초안을 제공한 경우: 의미를 유지하면서 문체와 흐름을 다듬는다.
-2. 사용자가 메모를 제공한 경우: 보고서 구조로 정리하되 없는 사실은 추가하지 않는다.
-3. 문체만 수정하라고 한 경우: 내용과 구조 변경을 최소화한다.
-4. 구조까지 수정하라고 한 경우: 제목, 소제목, 문단 순서를 정리한다.
-5. AI식 표현을 줄이라고 한 경우: 상투 표현, 번역투, 반복 패턴을 완화한다.
-6. 보고서 형식으로 작성하라고 한 경우: 서론-본론-결론 또는 사용자가 지정한 목차에 맞춘다.
-
 ## 작업 절차
 
-1. 사용자의 목적을 확인한다: 문체 정리, 구조 정리, 메모의 보고서화, 문장 다듬기 중 무엇인지 파악한다.
-2. 원문에서 보존해야 할 사실, 수치, 고유명사, 인용문을 먼저 식별한다.
-3. `references/style-guide.md`와 `references/ai-like-phrasing-guide.md`를 기준으로 문장 리듬과 표현을 정리한다.
-4. `references/do-not.md`에 있는 금지 항목을 피한다.
-5. 구조 정리가 필요한 경우 `references/report-template.md`를 참고하되, 사용자의 원문에 없는 정보를 만들지 않는다.
-6. 필요하면 마지막에 “수정 방향 요약”을 짧게 덧붙인다. 사용자가 본문만 원하면 요약은 생략한다.
+1. 수정 모드와 보고서 목적을 파악한다.
+2. 보존할 주장·수치·고유명사·인용·출처를 식별한다.
+3. 선택한 범위 안에서 도라미 보고서체를 적용한다. AI식 표현 완화는 이 과정의 내부 규칙이며 `im-not-ai`를 별도로 실행하지 않는다.
+4. 수정 전후의 보존 항목을 대조하고 사실 추가나 과잉 수정을 되돌린다.
+5. 다듬은 본문을 출력한다.
 
 ## 출력 규칙
 
-- 사용자의 원문이 짧으면 다듬은 문장만 간결하게 제공한다.
-- 보고서 구조 요청이 있으면 제목과 소제목을 Markdown 헤딩으로 정리한다.
-- 불확실한 내용은 “확인 필요”, “추가 근거가 필요하다”, “~로 해석될 수 있다”처럼 표시한다.
-- 원문에 없는 사실을 추가해야만 문장이 성립하는 경우에는 본문에 넣지 말고 별도 확인 질문으로 남긴다.
+- 기본은 다듬은 본문만 제공한다.
+- “변경 내용” 요청 시 핵심 변경점과 이유를 짧게 덧붙인다.
+- “수정 전후 비교” 요청 시 바뀐 부분을 원문/수정문으로 대응시킨다. 긴 원문을 불필요하게 전부 반복하지 않는다.
+- 불확실한 정보는 본문에 지어 넣지 않고 별도 `확인 필요`로 표시한다.
+- 보고서 구조 요청이 있을 때만 제목과 소제목을 정리한다.
 
 ## 도라미 보고서체 전개 규칙
 
@@ -69,11 +75,4 @@ description: Rewrite Korean report drafts into a natural, objective, structured 
 - 같은 연결 표현과 종결어미가 반복되면 문장 구조와 문단 순서를 조정한다.
 - 참고 문장이나 예시 문장을 그대로 복사하지 않고, 사용자가 제공한 원문의 의미를 유지한다.
 
-## Internal editing flow
-
-1. Preserve the original meaning and factual claims.
-2. Identify the target report format and purpose.
-3. Reduce generic AI-like phrasing, translationese, repetitive endings, and mechanical transitions as an internal writing guideline.
-4. Apply Dorami report tone and report structure.
-5. Review the result for objective Korean report style.
-6. Do not recommend running `im-not-ai` as a separate post-processing step.
+문체 기준은 [style-guide.md](references/style-guide.md), 표현 완화 기준은 [ai-like-phrasing-guide.md](references/ai-like-phrasing-guide.md)를 읽는다. 구조 변경을 요청한 경우 [report-template.md](references/report-template.md)를 참고한다. 금지 사항은 [do-not.md](references/do-not.md)를 따른다.

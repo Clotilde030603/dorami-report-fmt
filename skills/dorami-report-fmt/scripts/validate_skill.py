@@ -34,20 +34,16 @@ REQUIRED_FILES = [
     "tools/prepare_private_references.py",
     "tools/import_im_not_ai_patterns.py",
     "tools/extract_style_from_private_refs.py",
+    "tools/check_rewrite.py",
 ]
 
 README_REQUIRED = [
-    "dorami-report-fmt란?",
-    "주요 기능",
-    "하지 않는 일",
-    "설치",
-    "Gajae Code 및 기타 AI에서 사용",
-    "사용 예시",
-    "내부 처리 흐름",
-    "im-not-ai와의 관계",
-    "저장소 구조",
-    "개발 문서",
-    "검증",
+    "설치하기",
+    "설치하기",
+    "그 밖의 AI 도구",
+    "보고서 다듬기",
+    "수정 범위 고르기",
+    "바뀐 내용 확인하기",
 ]
 
 GITIGNORE_REQUIRED = ["private/", "*.hwp", "*.hwpx"]
@@ -77,10 +73,17 @@ def validate(root: Path) -> list[str]:
             errors.append("SKILL.md frontmatter name must be dorami-report-fmt")
         if not re.search(r"^description:\s*.+", front, re.M):
             errors.append("SKILL.md frontmatter description is missing")
-        for rel in [".agents/skills/dorami-report-fmt/SKILL.md", ".claude/skills/dorami-report-fmt/SKILL.md"]:
-            p = root / rel
+        source_references = root / "skills/dorami-report-fmt/references"
+        required_references = ("style-guide.md", "ai-like-phrasing-guide.md", "report-template.md", "do-not.md")
+        for base in [".agents/skills/dorami-report-fmt", ".claude/skills/dorami-report-fmt"]:
+            p = root / base / "SKILL.md"
             if p.is_file() and p.read_text(encoding="utf-8") != text:
-                errors.append(f"entrypoint not synchronized with source: {rel}")
+                errors.append(f"entrypoint not synchronized with source: {p.relative_to(root)}")
+            for name in required_references:
+                reference = source_references / name
+                target = root / base / "references" / reference.name
+                if not target.is_file() or target.read_bytes() != reference.read_bytes():
+                    errors.append(f"missing or outdated entrypoint reference: {target.relative_to(root)}")
 
     readme = root / "README.md"
     if readme.is_file():

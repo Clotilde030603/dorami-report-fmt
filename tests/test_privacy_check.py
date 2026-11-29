@@ -25,6 +25,14 @@ def test_privacy_check_passes_safe_file(tmp_path: Path):
     assert cp.returncode == 0, cp.stderr
 
 
+def test_privacy_check_scans_single_file(tmp_path: Path):
+    file = tmp_path / "draft.md"
+    file.write_text("담당자: " + "user" + "@" + "example.com", encoding="utf-8")
+    cp = run_privacy(file)
+    assert cp.returncode != 0
+    assert "email" in cp.stderr
+
+
 def test_privacy_check_fails_on_public_hwp(tmp_path: Path):
     (tmp_path / "sample.hwp").write_bytes(b"fake")
     cp = run_privacy(tmp_path)
