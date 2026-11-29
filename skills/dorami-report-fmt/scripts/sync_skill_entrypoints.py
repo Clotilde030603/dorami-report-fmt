@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE_DIR = ROOT / "skills" / "dorami-report-fmt"
 SOURCE = SOURCE_DIR / "SKILL.md"
-REFERENCES = ("style-guide.md", "ai-like-phrasing-guide.md", "report-template.md", "do-not.md")
+REFERENCES = ("style-guide.md", "ai-like-phrasing-guide.md", "report-template.md", "do-not.md", "memo-source-lock.md")
 RUNTIME_SCRIPTS = ("check_rewrite.py", "proofread.py", "macos_spellcheck.swift")
 TARGETS = [
     ROOT / ".agents" / "skills" / "dorami-report-fmt",

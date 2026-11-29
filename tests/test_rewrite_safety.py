@@ -55,6 +55,10 @@ class RewriteSafetyTests(unittest.TestCase):
         ):
             with self.subTest(original=original, rewritten=rewritten):
                 self.assertIn("quotes", module.compare(original, rewritten))
+        self.assertIn("quotes", module.compare("결과는 '보류'다.", "결과는 '승인'이다."))
+
+    def test_equivalent_possibility_inflection_does_not_raise_warning(self):
+        self.assertEqual({}, module.compare("변경 가능하다.", "변경 가능함."))
 
     def test_uppercase_scheme_and_parenthesized_url_changes_are_flagged(self):
         self.assertIn(
@@ -64,6 +68,35 @@ class RewriteSafetyTests(unittest.TestCase):
 
     def test_number_reassignment_between_tokens_is_flagged(self):
         self.assertIn("numbers", module.compare("A 1 / B 2", "A 2 / B 1"))
+
+    def test_labeled_clause_value_reassignments_are_flagged(self):
+        cases = (
+            ("quantities", "A는 1개, B는 2개", "A는 2개, B는 1개"),
+            ("quotes", "가는 “승인”, 나는 “보류”", "가는 “보류”, 나는 “승인”"),
+            (
+                "urls",
+                "A: https://example.org/a. B: https://example.org/b.",
+                "A: https://example.org/b. B: https://example.org/a.",
+            ),
+            ("negations", "A: 하지 않았다. B: 했다.", "A: 했다. B: 하지 않았다."),
+        )
+        for category, original, rewritten in cases:
+            with self.subTest(category=category):
+                self.assertIn(category, module.compare(original, rewritten))
+
+    def test_labeled_clause_reordering_is_not_flagged(self):
+        cases = (
+            ("A는 1개, B는 2개", "B는 2개, A는 1개"),
+            ("가는 “승인”, 나는 “보류”", "나는 “보류”, 가는 “승인”"),
+            (
+                "A: https://example.org/a. B: https://example.org/b.",
+                "B: https://example.org/b. A: https://example.org/a.",
+            ),
+            ("A: 하지 않았다. B: 했다.", "B: 했다. A: 하지 않았다."),
+        )
+        for original, rewritten in cases:
+            with self.subTest(original=original):
+                self.assertEqual({}, module.compare(original, rewritten))
 
     def test_harmless_surface_equivalents_are_normalized(self):
         self.assertEqual({}, module.compare("항목 １２개", "항목 12개"))

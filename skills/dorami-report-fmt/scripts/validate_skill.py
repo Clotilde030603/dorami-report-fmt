@@ -10,6 +10,7 @@ from pathlib import Path
 REQUIRED_FILES = [
     "skills/dorami-report-fmt/SKILL.md",
     "skills/dorami-report-fmt/references/style-guide.md",
+    "skills/dorami-report-fmt/references/memo-source-lock.md",
     "skills/dorami-report-fmt/references/do-not.md",
     "skills/dorami-report-fmt/references/report-template.md",
     "skills/dorami-report-fmt/references/ai-like-phrasing-guide.md",
@@ -77,7 +78,7 @@ def validate(root: Path) -> list[str]:
         if not re.search(r"^description:\s*.+", front, re.M):
             errors.append("SKILL.md frontmatter description is missing")
         source_references = root / "skills/dorami-report-fmt/references"
-        required_references = ("style-guide.md", "ai-like-phrasing-guide.md", "report-template.md", "do-not.md")
+        required_references = ("style-guide.md", "ai-like-phrasing-guide.md", "report-template.md", "do-not.md", "memo-source-lock.md")
         required_scripts = ("check_rewrite.py", "proofread.py", "macos_spellcheck.swift")
         for base in [".agents/skills/dorami-report-fmt", ".claude/skills/dorami-report-fmt"]:
             p = root / base / "SKILL.md"

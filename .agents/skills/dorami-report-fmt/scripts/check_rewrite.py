@@ -26,7 +26,7 @@ PATTERNS = {
     "numbers": re.compile(NUMBER_PATTERN),
     "quantities": re.compile(rf"(?<![A-Za-z0-9])\d+(?:[.,]\d+)*\s*{UNIT_PATTERN}", re.I),
     "quotes": re.compile(
-        r"“[^”\n]*”|‘[^’\n]*’|\"[^\"\n]*\"|(?<!\w)'[^'\n]*'(?!\w)|"
+        r"“[^”\n]*”|‘[^’\n]*’|\"[^\"\n]*\"|(?<!\w)'[^'\n]*'|"
         r"「[^」\n]*」|『[^』\n]*』|«[^»\n]*»|‹[^›\n]*›"
     ),
     "urls": re.compile(r"https?://\S+", re.I),
@@ -58,12 +58,18 @@ ASSIGNMENT_PATTERN = re.compile(
     rf"(?P<number>{NUMBER_PATTERN})"
 )
 
+CLAUSE_LABEL_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_가-힣])"
+    r"(?P<label>[A-Za-z][A-Za-z0-9_-]*|[가-힣]{1,20})"
+    r"\s*(?:(?:은|는)\s*|:\s+)"
+)
+
 MODALITY_MARKERS = re.compile(
     r"(?P<english>\b(?:can|cannot|could|may|might|must|shall|should|will|would|likely|"
     r"unlikely|possible|possibly|potential|risk|risky|uncertain)\b)"
     r"|(?P<ability>수\s+있[가-힣]*)"
     r"|(?P<obligation>해야\s+한[가-힣]*)"
-    r"|(?P<possibility>(?:불)?가능(?:성|하|할|한|해|합|했|될|됩|됨)[가-힣]*(?:\s+것으로\s+판단[가-힣]*)?)"
+    r"|(?P<possibility>(?:불)?가능(?:성|하|할|한|해|합|함|했|될|됩|됨)[가-힣]*(?:\s+것으로\s+판단[가-힣]*)?)"
     r"|(?P<necessity>필요(?:성|하|할|한|해|합|했|가\s+있)[가-힣\s]*)"
     r"|(?P<danger>위험(?:성)?(?=[이가은는을를의도에과와,.;:!?\s]|$)|"
     r"위험(?:하|할|한|해|합|했)[가-힣]*)"
@@ -98,6 +104,10 @@ def _extract_quantities(text: str) -> Iterable[str]:
         yield re.sub(r"\s+", "", match.group()).replace("％", "%")
 
 
+def _normalize_quantity(value: str) -> str:
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", value)).replace("％", "%")
+
+
 def _extract_quotes(text: str) -> Iterable[str]:
     for match in PATTERNS["quotes"].finditer(text):
         yield match.group()[1:-1]
@@ -111,6 +121,50 @@ def _extract_urls(text: str) -> Iterable[str]:
                 value = value[:-1]
         scheme, separator, remainder = value.partition("://")
         yield f"{scheme.lower()}{separator}{remainder}"
+
+
+def _normalize_url(value: str) -> str:
+    return next(iter(_extract_urls(value)))
+
+
+def _labeled_clauses(text: str) -> Iterable[tuple[str, str]]:
+    """Yield explicit topic/colon labels and their local clause text.
+
+    Requiring at least two distinct labels keeps association checks focused on
+    list-like clauses rather than treating ordinary Korean topics as records.
+    """
+    matches = list(CLAUSE_LABEL_PATTERN.finditer(text))
+    if len({match.group("label") for match in matches}) < 2:
+        return
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        yield match.group("label"), text[match.end() : end]
+
+
+def _extract_associations(
+    text: str,
+    pattern: re.Pattern[str],
+    normalize: Callable[[str], str],
+) -> Iterable[str]:
+    for label, clause in _labeled_clauses(text):
+        for match in pattern.finditer(clause):
+            yield f"{label}\0{normalize(match.group())}"
+
+
+def _extract_quantity_associations(text: str) -> Iterable[str]:
+    return _extract_associations(text, PATTERNS["quantities"], _normalize_quantity)
+
+
+def _extract_quote_associations(text: str) -> Iterable[str]:
+    return _extract_associations(text, PATTERNS["quotes"], lambda value: value[1:-1])
+
+
+def _extract_url_associations(text: str) -> Iterable[str]:
+    return _extract_associations(text, PATTERNS["urls"], _normalize_url)
+
+
+def _extract_negation_associations(text: str) -> Iterable[str]:
+    return _extract_associations(text, PATTERNS["negations"], lambda _value: "negated")
 
 
 def _extract_modality(text: str) -> Iterable[str]:
@@ -131,12 +185,60 @@ EXTRACTORS: dict[str, Callable[[str], Iterable[str]]] = {
     "modality_risk": _extract_modality,
 }
 
+ASSOCIATION_EXTRACTORS: dict[str, Callable[[str], Iterable[str]]] = {
+    "quantities": _extract_quantity_associations,
+    "quotes": _extract_quote_associations,
+    "urls": _extract_url_associations,
+    "negations": _extract_negation_associations,
+}
+
+
+def _association_parts(values: Counter[str], index: int) -> Counter[str]:
+    parts: Counter[str] = Counter()
+    for value, count in values.items():
+        parts[value.split("\0", 1)[index]] += count
+    return parts
+
+
+def _label_counts(text: str) -> Counter[str]:
+    return Counter(match.group("label") for match in CLAUSE_LABEL_PATTERN.finditer(text))
+
+
+def _comparable_reassignment(
+    before: Counter[str],
+    after: Counter[str],
+    original_labels: Counter[str],
+    rewritten_labels: Counter[str],
+) -> bool:
+    if not before or before == after or sum(before.values()) != sum(after.values()):
+        return False
+    return (
+        len(original_labels) >= 2
+        and original_labels == rewritten_labels
+        and _association_parts(before, 1) == _association_parts(after, 1)
+    )
+
 
 def _counters(original: str, rewritten: str) -> dict[str, tuple[Counter[str], Counter[str]]]:
     counters = {
         category: (Counter(extract(original)), Counter(extract(rewritten)))
         for category, extract in EXTRACTORS.items()
     }
+    original_labels = _label_counts(original)
+    rewritten_labels = _label_counts(rewritten)
+    for category, extract in ASSOCIATION_EXTRACTORS.items():
+        before, after = counters[category]
+        if before != after:
+            continue
+        associated_before = Counter(extract(original))
+        associated_after = Counter(extract(rewritten))
+        if _comparable_reassignment(
+            associated_before,
+            associated_after,
+            original_labels,
+            rewritten_labels,
+        ):
+            counters[category] = associated_before, associated_after
     # A changed number already has a dedicated warning; avoid a duplicate quantity warning.
     if counters["numbers"][0] != counters["numbers"][1]:
         counters.pop("quantities")
